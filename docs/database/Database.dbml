@@ -1,0 +1,521 @@
+// ==========================================================
+// Meal Management System Database Schema
+// Version: 2.1 (Full — merged with auth/report additions)
+// Database: PostgreSQL
+// Designed for:
+//   - NestJS
+//   - Prisma ORM
+//   - PostgreSQL
+// ==========================================================
+
+
+// ==========================================================
+// USERS
+// Changes from v2.0:
+//   - is_active (boolean) replaced by status (enum)
+//   - added theme, language (FR-USER 14)
+//   - added verification_token / verification_expires_at (FR-AUTH 9)
+// ==========================================================
+
+Table users {
+  id integer [pk, increment]
+
+  full_name varchar [not null]
+  email varchar [not null, unique]
+  password varchar [not null]
+
+  phone varchar
+  avatar varchar
+
+  is_verified boolean [default: false]
+  verification_token varchar
+  verification_expires_at timestamp
+
+  status varchar [default: "ACTIVE", note: "ACTIVE | SUSPENDED | DEACTIVATED"]
+
+  theme varchar [default: "LIGHT", note: "LIGHT | DARK"]
+  language varchar [default: "EN", note: "EN | BN"]
+
+  last_login_at timestamp
+
+  created_at timestamp
+  updated_at timestamp
+}
+
+
+// ==========================================================
+// REFRESH TOKENS
+// Supports FR-AUTH 4 (exchange refresh token for new access token)
+// and FR-AUTH 6 (logout invalidates the refresh token).
+// ==========================================================
+
+Table refresh_tokens {
+
+  id integer [pk, increment]
+
+  user_id integer [not null]
+
+  token_hash varchar [not null, unique, note: "store a hash, never the raw token"]
+
+  device varchar
+  ip_address varchar
+
+  is_revoked boolean [default: false]
+
+  expires_at timestamp [not null]
+
+  created_at timestamp
+  revoked_at timestamp
+
+  indexes {
+      user_id
+  }
+}
+
+
+// ==========================================================
+// PASSWORD RESET TOKENS
+// Supports FR-AUTH 7 (request reset link) and FR-AUTH 8
+// (set new password using a valid, time-limited token).
+// ==========================================================
+
+Table password_reset_tokens {
+
+  id integer [pk, increment]
+
+  user_id integer [not null]
+
+  token_hash varchar [not null, unique, note: "store a hash, never the raw token"]
+
+  is_used boolean [default: false]
+
+  expires_at timestamp [not null]
+
+  created_at timestamp
+  used_at timestamp
+
+  indexes {
+      user_id
+  }
+}
+
+
+// ==========================================================
+// MESSES
+// ==========================================================
+
+Table messes {
+
+  id integer [pk, increment]
+
+  name varchar [not null]
+
+  description text
+
+  address varchar
+
+  currency varchar [default: "BDT"]
+
+  timezone varchar [default: "Asia/Dhaka"]
+
+  invite_code varchar [unique]
+
+  is_active boolean [default: true]
+
+  created_at timestamp
+
+  updated_at timestamp
+}
+
+
+// ==========================================================
+// MEMBERS
+// ==========================================================
+
+Table members {
+
+  id integer [pk, increment]
+
+  mess_id integer [not null]
+
+  user_id integer [not null]
+
+  role varchar [note: "OWNER | MANAGER | MEMBER"]
+
+  status varchar [note: "ACTIVE | LEFT | REMOVED"]
+
+  joined_at timestamp
+
+  left_at timestamp
+
+  created_at timestamp
+
+  updated_at timestamp
+
+  indexes {
+      (mess_id, user_id) [unique]
+  }
+}
+
+
+// ==========================================================
+// INVITATIONS
+// ==========================================================
+
+Table invitations {
+
+  id integer [pk, increment]
+
+  mess_id integer [not null]
+
+  invited_by integer [not null]
+
+  invite_code varchar [unique]
+
+  expires_at timestamp
+
+  status varchar [note: "PENDING | USED | EXPIRED | CANCELLED"]
+
+  created_at timestamp
+}
+
+
+// ==========================================================
+// MONTHS
+// ==========================================================
+
+Table months {
+
+  id integer [pk, increment]
+
+  mess_id integer [not null]
+
+  month integer
+
+  year integer
+
+  status varchar [note: "OPEN | CLOSED"]
+
+  total_meals decimal
+
+  total_expenses decimal
+
+  meal_rate decimal
+
+  cash_in_hand decimal
+
+  opened_at timestamp
+
+  closed_at timestamp
+
+  created_at timestamp
+
+  indexes {
+      (mess_id, month, year) [unique]
+  }
+}
+
+
+// ==========================================================
+// MEALS
+// ==========================================================
+
+Table meals {
+
+  id integer [pk, increment]
+
+  member_id integer [not null]
+
+  month_id integer [not null]
+
+  meal_date date
+
+  breakfast decimal [default: 0]
+
+  lunch decimal [default: 0]
+
+  dinner decimal [default: 0]
+
+  created_at timestamp
+
+  updated_at timestamp
+
+  indexes {
+      (member_id, meal_date) [unique]
+  }
+}
+
+
+// ==========================================================
+// DEPOSITS
+// ==========================================================
+
+Table deposits {
+
+  id integer [pk, increment]
+
+  member_id integer [not null]
+
+  month_id integer [not null]
+
+  approved_by integer [not null]
+
+  amount decimal
+
+  payment_method varchar
+
+  note text
+
+  deposit_date date
+
+  created_at timestamp
+}
+
+
+// ==========================================================
+// EXPENSE CATEGORIES
+// ==========================================================
+
+Table expense_categories {
+
+  id integer [pk, increment]
+
+  mess_id integer [not null]
+
+  name varchar
+
+  created_at timestamp
+}
+
+
+// ==========================================================
+// EXPENSES
+// ==========================================================
+
+Table expenses {
+
+  id integer [pk, increment]
+
+  mess_id integer [not null]
+
+  month_id integer [not null]
+
+  category_id integer [not null]
+
+  paid_by integer [not null]
+
+  created_by integer [not null]
+
+  title varchar
+
+  description text
+
+  amount decimal
+
+  receipt_image varchar
+
+  expense_date date
+
+  created_at timestamp
+}
+
+
+// ==========================================================
+// MEMBER MONTH SUMMARY
+// Generated when month closes
+// ==========================================================
+
+Table member_month_summary {
+
+  id integer [pk, increment]
+
+  month_id integer [not null]
+
+  member_id integer [not null]
+
+  total_meals decimal
+
+  meal_cost decimal
+
+  total_deposit decimal
+
+  balance decimal
+
+  generated_at timestamp
+
+  indexes {
+      (month_id, member_id) [unique]
+  }
+}
+
+
+// ==========================================================
+// REPORTS
+// Generic snapshot entity per SRS Section 5.1 ("reports — generated
+// / snapshotted monthly and weekly summaries"). Complements
+// member_month_summary by covering:
+//   - weekly summaries (FR-REPORT 39), which have no other home
+//   - mess-level monthly summaries as an exportable, filterable
+//     record (FR-REPORT 38, 41, 42, 43)
+// Stores the computed payload as JSON so historical reports remain
+// accurate even if calculation logic changes later.
+// ==========================================================
+
+Table reports {
+
+  id integer [pk, increment]
+
+  mess_id integer [not null]
+
+  month_id integer [note: "nullable — set for monthly reports, null for weekly"]
+
+  type varchar [note: "MONTHLY | WEEKLY | CATEGORY_BREAKDOWN | MEMBER_STATEMENT"]
+
+  period_start date [not null]
+  period_end date [not null]
+
+  category_id integer [note: "set only for CATEGORY_BREAKDOWN reports"]
+  member_id integer [note: "set only for MEMBER_STATEMENT reports"]
+
+  data json [not null, note: "snapshotted totals: expense, meals, meal_rate, balances, etc."]
+
+  generated_by integer [not null, note: "user who triggered generation"]
+
+  created_at timestamp
+
+  indexes {
+      (mess_id, type, period_start, period_end)
+  }
+}
+
+
+// ==========================================================
+// NOTIFICATIONS
+// ==========================================================
+
+Table notifications {
+
+  id integer [pk, increment]
+
+  user_id integer [not null]
+
+  type varchar [note: "LOW_BALANCE | MONTH_CLOSE | EXPENSE | GENERAL"]
+
+  title varchar
+
+  message text
+
+  link varchar
+
+  is_read boolean [default: false]
+
+  created_at timestamp
+}
+
+
+// ==========================================================
+// ACTIVITY LOGS
+// ==========================================================
+
+Table activity_logs {
+
+  id integer [pk, increment]
+
+  mess_id integer [not null]
+
+  user_id integer [not null]
+
+  action varchar
+
+  entity varchar
+
+  entity_id integer
+
+  description text
+
+  ip_address varchar
+
+  device varchar
+
+  created_at timestamp
+}
+
+
+
+// ==========================================================
+// RELATIONSHIPS
+// ==========================================================
+
+// USERS
+
+Ref: members.user_id > users.id
+
+Ref: invitations.invited_by > users.id
+
+Ref: deposits.approved_by > users.id
+
+Ref: notifications.user_id > users.id
+
+Ref: activity_logs.user_id > users.id
+
+Ref: refresh_tokens.user_id > users.id
+
+Ref: password_reset_tokens.user_id > users.id
+
+Ref: reports.generated_by > users.id
+
+
+
+// MESSES
+
+Ref: members.mess_id > messes.id
+
+Ref: invitations.mess_id > messes.id
+
+Ref: months.mess_id > messes.id
+
+Ref: expenses.mess_id > messes.id
+
+Ref: expense_categories.mess_id > messes.id
+
+Ref: activity_logs.mess_id > messes.id
+
+Ref: reports.mess_id > messes.id
+
+
+
+// MONTHS
+
+Ref: meals.month_id > months.id
+
+Ref: deposits.month_id > months.id
+
+Ref: expenses.month_id > months.id
+
+Ref: member_month_summary.month_id > months.id
+
+Ref: reports.month_id > months.id
+
+
+
+// MEMBERS
+
+Ref: meals.member_id > members.id
+
+Ref: deposits.member_id > members.id
+
+Ref: member_month_summary.member_id > members.id
+
+Ref: reports.member_id > members.id
+
+
+
+// EXPENSES
+
+Ref: expenses.category_id > expense_categories.id
+
+Ref: expenses.paid_by > members.id
+
+Ref: expenses.created_by > users.id
+
+Ref: reports.category_id > expense_categories.id
